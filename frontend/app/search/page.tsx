@@ -8,6 +8,7 @@ import { SearchBar } from "../../components/search/SearchBar";
 import { SearchSkeleton } from "../../components/search/SearchSkeleton";
 import { SearchResults } from "../../components/search/SearchResults";
 import { FilterSortPanel, SortKey } from "../../components/search/FilterSortPanel";
+import { WakingNotice } from "../../components/ui/WakingNotice";
 import { Container } from "../../components/layout/Container";
 import { SUGGESTIONS } from "../../lib/constants";
 
@@ -113,7 +114,10 @@ export default function SearchPage() {
         </div>
 
         {isLoading ? (
-          <SearchSkeleton />
+          <>
+            <WakingNotice />
+            <SearchSkeleton />
+          </>
         ) : error ? (
           <div role="alert" className="rounded-3xl border border-rose-500/30 bg-rose-500/10 p-8 text-center">
             <p className="text-slate-200">{error}</p>

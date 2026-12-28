@@ -1,0 +1,11 @@
+# Render Blueprint for the CineMind API: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: cinemind-api
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    envVars:
+      - key: ALLOWED_ORIGINS
+        value: https://cinemindai.vercel.app,http://localhost:3000

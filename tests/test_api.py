@@ -78,6 +78,17 @@ class ApiTests(unittest.TestCase):
         results = self.client.get("/search", params={"q": "AI Movies"}).json()["results"]
         self.assertTrue(any(movie["keyword_score"] > 0 for movie in results))
 
+    def test_health_is_ok_once_the_engine_is_loaded(self):
+        response = self.client.get("/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
+
+    def test_content_score_belongs_to_the_right_movie(self):
+        engine = app.state.search_engine
+        ids = engine.store.metadata["movieId"].tolist()
+        rows = [ids.index(BATMAN_1966), ids.index(INTERSTELLAR)]
+        self.assertEqual(engine._score_content("adamwest", rows), [1.0, 0.0])
+
 
 if __name__ == "__main__":
     unittest.main()

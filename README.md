@@ -22,7 +22,7 @@ Unlike standard search engines that rely strictly on keyword matching, **CineMin
 ## Tech Stack
 
 *   **Frontend**: Next.js 14 (App Router, TypeScript), Tailwind CSS, Framer Motion
-*   **Backend**: FastAPI (Python 3.10+), SentenceTransformers (`all-MiniLM-L6-v2`), FAISS, Pandas, scikit-learn
+*   **Backend**: FastAPI (Python 3.11+), `all-MiniLM-L6-v2` on ONNX Runtime, FAISS, Pandas, scikit-learn
 *   **Dataset**: TMDB 5000 Movies
 
 ---
@@ -30,7 +30,7 @@ Unlike standard search engines that rely strictly on keyword matching, **CineMin
 ## Setup & Running Locally
 
 ### 1. Prerequisites
-Make sure you have **Node.js (v18+)** and **Python (v3.10+)** installed.
+Make sure you have **Node.js (v18+)** and **Python (v3.11+)** installed.
 
 ### 2. Run the Backend
 From the root directory:
@@ -60,9 +60,26 @@ The client application runs at `http://localhost:3000`.
 ### 4. Run the Tests
 From the root directory, with the virtual environment active:
 ```bash
-pip install httpx
 python -m unittest -v
 ```
+
+### 5. Regenerate the Movie Embeddings (optional)
+The embeddings are already in the repository. Rebuilding them needs PyTorch:
+```bash
+pip install -r requirements-ml.txt
+```
+
+---
+
+## Deployment
+
+The frontend runs on Vercel and the backend on Render's free plan, using the `Dockerfile` and `render.yaml` in this repository.
+
+1. Sign in to [Render](https://dashboard.render.com) with GitHub, choose **New > Blueprint** and select this repository.
+2. Wait until `cinemind-api` is live, then open `https://<your-service>.onrender.com/health`. It should show `{"status":"ok"}`.
+3. In the Vercel project, set `NEXT_PUBLIC_API_BASE` to `https://<your-service>.onrender.com` (no trailing slash) and redeploy.
+
+If the frontend address changes, update `ALLOWED_ORIGINS` in `render.yaml`. Free Render services sleep after 15 minutes without traffic, so the first search after a break is slow.
 
 ---
 

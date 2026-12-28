@@ -96,6 +96,14 @@ def _build_item(engine, movie_id: int, match: Optional[dict] = None) -> Optional
     )
 
 
+@router.get("/health")
+async def health(request: Request):
+    """Report whether search is ready, for the hosting platform's checks."""
+    if getattr(request.app.state, "search_engine", None) is None:
+        raise HTTPException(status_code=503, detail="Search engine is not loaded")
+    return {"status": "ok"}
+
+
 @router.get("/search", response_model=SearchResponse)
 async def search_movies(request: Request, q: str):
     """Return up to 40 movies matching a natural-language query."""

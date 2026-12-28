@@ -37,6 +37,9 @@ pip-delete-this-directory.txt
 # Large datasets — exclude movielens raw dumps, keep runtime data
 data/movielens/
 
+# Built by python -m backend.prepare
+data/cache/
+
 # OS Files
 .DS_Store
 Thumbs.db

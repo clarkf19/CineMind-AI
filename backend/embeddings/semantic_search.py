@@ -7,17 +7,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from sentence_transformers import SentenceTransformer
 from sklearn.metrics.pairwise import cosine_similarity
 
 try:
+    from backend.embeddings.query_encoder import QueryEncoder
     from backend.faiss.vector_store import MovieVectorStore
-    from backend.recommenders.content_based import ContentBasedRecommender
+    from backend.recommenders.content_index import load_content_index
 except ModuleNotFoundError:
     project_root = Path(__file__).resolve().parents[2]
     sys.path.insert(0, str(project_root))
+    from backend.embeddings.query_encoder import QueryEncoder
     from backend.faiss.vector_store import MovieVectorStore
-    from backend.recommenders.content_based import ContentBasedRecommender
+    from backend.recommenders.content_index import load_content_index
 
 logger = logging.getLogger(__name__)
 
@@ -138,12 +139,10 @@ class MovieRecommendation:
 class SemanticMovieSearch:
 
     def __init__(self):
-        self.model = SentenceTransformer(
-            "sentence-transformers/all-MiniLM-L6-v2"
-        )
+        self.encoder = QueryEncoder()
         self.store = MovieVectorStore()
         self.store.load_index()
-        self.content_recommender = ContentBasedRecommender()
+        self.content_vectorizer, self.content_matrix = load_content_index()
         
         # Load extra TMDB metadata for release_date enrichment
         try:
@@ -151,7 +150,7 @@ class SemanticMovieSearch:
             tmdb_path = Path(self.store.metadata_path).resolve().parents[2] / "data" / "tmdb" / "tmdb_5000_movies.csv" / "tmdb_5000_movies.csv"
             if tmdb_path.exists():
                 logger.info("Loading extra TMDB metadata from %s", tmdb_path)
-                tmdb_df = pd.read_csv(tmdb_path)
+                tmdb_df = pd.read_csv(tmdb_path, usecols=["id", "release_date"])
                 self.release_dates = {
                     int(movie_id): str(release_date)
                     for movie_id, release_date in zip(tmdb_df["id"], tmdb_df["release_date"])
@@ -177,12 +176,7 @@ class SemanticMovieSearch:
             raise ValueError("query must be a non-empty string.")
 
         expanded_query = self._expand_query(query_text)
-        query_embedding = self.model.encode(
-            [expanded_query],
-            convert_to_numpy=True,
-            show_progress_bar=False,
-        )
-        self._normalize_vector(query_embedding)
+        query_embedding = self.encoder.encode(expanded_query)
 
         top_k = max(100, top_n * 10)
         scores, indices = self.store.index.search(query_embedding, top_k)
@@ -261,8 +255,8 @@ class SemanticMovieSearch:
         return " ".join(expanded_terms)
 
     def _score_content(self, query: str, candidate_indices: list[int]) -> list[float]:
-        query_vector = self.content_recommender.vectorizer.transform([query])
-        candidate_matrix = self.content_recommender.tfidf_matrix[candidate_indices]
+        query_vector = self.content_vectorizer.transform([query])
+        candidate_matrix = self.content_matrix[candidate_indices]
         similarity = cosine_similarity(query_vector, candidate_matrix).flatten()
         return self._normalize_scores(similarity)
 
@@ -353,12 +347,6 @@ class SemanticMovieSearch:
                 return [0.0 for _ in raw_scores]
             return [1.0 for _ in raw_scores]
         return [float((score - min_val) / (max_val - min_val)) for score in raw_scores]
-
-    @staticmethod
-    def _normalize_vector(vector: np.ndarray) -> None:
-        norm = np.linalg.norm(vector)
-        if norm > 0.0:
-            vector /= norm
 
 
 if __name__ == "__main__":
