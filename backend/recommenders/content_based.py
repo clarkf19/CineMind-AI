@@ -44,8 +44,8 @@ class ContentBasedRecommender:
         Number of cast members to include in each movie profile.
     """
 
-    REQUIRED_MOVIES_COLUMNS = {"title", "genres", "keywords", "overview"}
-    REQUIRED_CREDITS_COLUMNS = {"title", "cast", "crew"}
+    REQUIRED_MOVIES_COLUMNS = {"id", "title", "genres", "keywords", "overview"}
+    REQUIRED_CREDITS_COLUMNS = {"movie_id", "cast", "crew"}
 
     def __init__(
         self,
@@ -148,10 +148,17 @@ class ContentBasedRecommender:
         movies = self._load_csv(self.movies_path, self.REQUIRED_MOVIES_COLUMNS)
         credits = self._load_csv(self.credits_path, self.REQUIRED_CREDITS_COLUMNS)
 
-        logger.info("Merging TMDB movies and credits datasets on title.")
-        merged = movies.merge(credits, on="title", how="inner")
+        logger.info("Merging TMDB movies and credits datasets on movie id.")
+        # Titles repeat, so joining on them would add rows and shift every movie
+        # after the first repeat out of line with the search index.
+        merged = movies.merge(
+            credits[["movie_id", "cast", "crew"]],
+            left_on="id",
+            right_on="movie_id",
+            how="inner",
+        )
         if merged.empty:
-            raise ValueError("Merged TMDB dataset is empty. Check title alignment.")
+            raise ValueError("Merged TMDB dataset is empty. Check movie id alignment.")
 
         self.movies = self._prepare_features(merged)
         self.title_to_index = self._build_title_index(self.movies["title"])

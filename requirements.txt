@@ -1,12 +1,12 @@
---extra-index-url https://download.pytorch.org/whl/cpu
-torch
-pandas
-numpy
-scikit-learn
-scikit-surprise
-sentence-transformers
-faiss-cpu
-fastapi
-uvicorn[standard]
-python-dotenv
-tqdm
+# Everything the web server needs
+faiss-cpu==1.14.2
+fastapi==0.136.3
+httpx==0.28.1  # used by the tests
+huggingface_hub==1.18.0
+joblib==1.5.3
+numpy==2.4.6
+onnxruntime==1.32.0
+pandas==3.0.3
+scikit-learn==1.9.0
+tokenizers==0.22.2
+uvicorn[standard]==0.49.0
