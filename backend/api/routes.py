@@ -3,6 +3,7 @@ from typing import List, Optional
 import logging
 import traceback
 
+import pandas as pd
 from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel
 
@@ -13,7 +14,7 @@ router = APIRouter()
 
 class SearchItem(BaseModel):
     title: str
-    similarity_score: float
+    similarity_score: Optional[float] = None
     genres: List[str]
     vote_average: Optional[float]
     popularity: Optional[float]
@@ -37,112 +38,93 @@ class SearchResponse(BaseModel):
     results: List[SearchItem]
 
 
-@router.get("/search", response_model=SearchResponse)
-async def search_movies(request: Request, q: str):
-    """Search endpoint that reuses the existing SemanticMovieSearch pipeline.
-
-    Returns up to 20 results enriched with metadata fields.
-    """
-    logger.info("Received search request: q=%s", q)
-
-    if not q or not str(q).strip():
-        logger.warning("Bad request: empty query")
-        raise HTTPException(status_code=400, detail="query parameter 'q' is required")
-
+def _get_engine(request: Request):
+    """Return the shared search engine, creating it if startup could not."""
     engine = getattr(request.app.state, "search_engine", None)
     if engine is None:
-        # Try lazy import/instantiate (should be set during startup)
         try:
             from backend.embeddings.semantic_search import SemanticMovieSearch
 
             logger.info("Lazily initializing SemanticMovieSearch for request")
             engine = SemanticMovieSearch()
-            try:
-                engine.store.load_index()
-            except Exception:
-                logger.debug("store.load_index() raised during lazy init, continuing")
             request.app.state.search_engine = engine
             logger.info("Lazy initialization complete")
         except Exception as exc:
             logger.error("Failed to initialize search engine on demand: %s", exc)
             logger.debug(traceback.format_exc())
             raise HTTPException(status_code=500, detail=f"Search engine unavailable: {exc}")
+    return engine
 
-    # Reuse the existing search implementation
+
+def _search(engine, query: str) -> List[dict]:
     try:
-        raw_matches = engine.search(q, top_n=40)
+        return engine.search(query, top_n=40)
     except Exception as exc:
-        logger.error("Search execution failed for query=%s: %s", q, exc)
+        logger.error("Search execution failed for query=%s: %s", query, exc)
         logger.debug(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Search failed: {exc}")
 
-    results = []
-    try:
-        for match in raw_matches:
-            title = match.get("title")
-            semantic_score = float(match.get("semantic_score", 0.0))
 
-            # Lookup metadata row by title
-            meta_row = None
-            try:
-                meta = engine.store.metadata
-                rows = meta[meta["title"] == title]
-                if not rows.empty:
-                    meta_row = rows.iloc[0]
-            except Exception:
-                meta_row = None
+def _build_item(engine, movie_id: int, match: Optional[dict] = None) -> Optional[SearchItem]:
+    """Describe one movie, with its scores when it came from a search."""
+    metadata = engine.store.metadata
+    rows = metadata[metadata["movieId"] == movie_id]
+    if rows.empty:
+        return None
 
-            genres = []
-            vote_average = None
-            popularity = None
-            overview = None
-            _id = None
-            poster_path = None
-            release_date = None
+    # Missing CSV cells are read as NaN, which is not valid JSON
+    row = {key: None if pd.isna(value) else value for key, value in rows.iloc[0].items()}
+    match = match or {}
 
-            if meta_row is not None:
-                # genres may be pipe-separated or a list-like string
-                raw_genres = meta_row.get("genres")
-                if isinstance(raw_genres, str):
-                    genres = [g.strip() for g in raw_genres.split("|") if g.strip()]
-                elif getattr(raw_genres, "__iter__", False):
-                    try:
-                        genres = list(raw_genres)
-                    except Exception:
-                        genres = []
+    return SearchItem(
+        id=movie_id,
+        title=row["title"],
+        genres=[g.strip() for g in (row["genres"] or "").split("|") if g.strip()],
+        vote_average=row["vote_average"],
+        popularity=row["popularity"],
+        overview=row["overview"],
+        release_date=engine.release_dates.get(movie_id),
+        similarity_score=match.get("semantic_score"),
+        reasons=match.get("reasons"),
+        semantic_score=match.get("semantic_score"),
+        genre_score=match.get("genre_score"),
+        keyword_score=match.get("keyword_score"),
+        content_score=match.get("content_score"),
+        rating_score=match.get("rating_score"),
+        popularity_score=match.get("popularity_score"),
+        final_score=match.get("final_score"),
+    )
 
-                vote_average = meta_row.get("vote_average")
-                popularity = meta_row.get("popularity")
-                overview = meta_row.get("overview")
-                _id = match.get("id")
-                poster_path = match.get("poster_path")
-                release_date = match.get("release_date")
 
-            results.append(
-                {
-                    "title": title,
-                    "similarity_score": semantic_score,
-                    "genres": genres,
-                    "vote_average": float(vote_average) if vote_average is not None else None,
-                    "popularity": float(popularity) if popularity is not None else None,
-                    "overview": str(overview) if overview is not None else None,
-                    "id": int(_id) if _id is not None else None,
-                    "poster_path": str(poster_path) if poster_path is not None else None,
-                    "release_date": str(release_date) if release_date is not None else None,
-                    "reasons": match.get("reasons"),
-                    "semantic_score": match.get("semantic_score"),
-                    "genre_score": match.get("genre_score"),
-                    "keyword_score": match.get("keyword_score"),
-                    "content_score": match.get("content_score"),
-                    "rating_score": match.get("rating_score"),
-                    "popularity_score": match.get("popularity_score"),
-                    "final_score": match.get("final_score"),
-                }
-            )
-    except Exception as exc:
-        logger.error("Failed while building response for query=%s: %s", q, exc)
-        logger.debug(traceback.format_exc())
-        raise HTTPException(status_code=500, detail=f"Failed to build response: {exc}")
+@router.get("/search", response_model=SearchResponse)
+async def search_movies(request: Request, q: str):
+    """Return up to 40 movies matching a natural-language query."""
+    logger.info("Received search request: q=%s", q)
+
+    if not q.strip():
+        logger.warning("Bad request: empty query")
+        raise HTTPException(status_code=400, detail="query parameter 'q' is required")
+
+    engine = _get_engine(request)
+    results = [_build_item(engine, match["id"], match) for match in _search(engine, q)]
 
     logger.info("Returning %d results for query=%s", len(results), q)
     return {"results": results}
+
+
+@router.get("/movie/{movie_id}", response_model=SearchItem)
+async def get_movie(request: Request, movie_id: int, q: Optional[str] = None):
+    """Return one movie by its TMDB id.
+
+    Pass the search query that led here as ``q`` to include the match scores.
+    """
+    engine = _get_engine(request)
+
+    match = None
+    if q and q.strip():
+        match = next((m for m in _search(engine, q) if m["id"] == movie_id), None)
+
+    movie = _build_item(engine, movie_id, match)
+    if movie is None:
+        raise HTTPException(status_code=404, detail="Movie not found")
+    return movie

@@ -41,7 +41,7 @@ python -m venv venv
 source venv/bin/activate  # macOS/Linux
 
 # Install requirements
-pip install -r backend/requirements.txt
+pip install -r requirements.txt
 
 # Run the FastAPI server
 python -m backend.main
@@ -56,6 +56,13 @@ npm install
 npm run dev
 ```
 The client application runs at `http://localhost:3000`.
+
+### 4. Run the Tests
+From the root directory, with the virtual environment active:
+```bash
+pip install httpx
+python -m unittest -v
+```
 
 ---
 

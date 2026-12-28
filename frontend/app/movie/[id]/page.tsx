@@ -1,6 +1,5 @@
 "use client";
 
-import { use } from "react";
 import { MovieDetails } from "../../../components/movie/MovieDetails";
 import { useMovieDetail } from "../../../hooks/useMovieDetail";
 import { Container } from "../../../components/layout/Container";
@@ -9,10 +8,13 @@ interface MoviePageProps {
   params: {
     id: string;
   };
+  searchParams: {
+    q?: string;
+  };
 }
 
-export default function MoviePage({ params }: MoviePageProps) {
-  const { movie, isLoading, error } = useMovieDetail(params.id);
+export default function MoviePage({ params, searchParams }: MoviePageProps) {
+  const { movie, isLoading, error } = useMovieDetail(params.id, searchParams.q);
 
   if (isLoading) {
     return (

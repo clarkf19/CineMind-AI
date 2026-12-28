@@ -4,9 +4,10 @@ import { MovieCard } from "../movie/MovieCard";
 
 interface SearchResultsProps {
   movies: Movie[];
+  query: string;
 }
 
-export function SearchResults({ movies }: SearchResultsProps) {
+export function SearchResults({ movies, query }: SearchResultsProps) {
   return (
     <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
       {movies.map((movie, index) => (
@@ -16,7 +17,7 @@ export function SearchResults({ movies }: SearchResultsProps) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: index * 0.05 }}
         >
-          <MovieCard movie={movie} />
+          <MovieCard movie={movie} query={query} />
         </motion.div>
       ))}
     </div>

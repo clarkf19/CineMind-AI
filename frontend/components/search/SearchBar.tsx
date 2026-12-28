@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 interface SearchBarProps {
   query: string;
@@ -9,6 +9,11 @@ interface SearchBarProps {
 
 export function SearchBar({ query, onSearch }: SearchBarProps) {
   const [value, setValue] = useState(query);
+
+  // Show searches started elsewhere, such as from the homepage or a suggestion
+  useEffect(() => {
+    setValue(query);
+  }, [query]);
 
   return (
     <form

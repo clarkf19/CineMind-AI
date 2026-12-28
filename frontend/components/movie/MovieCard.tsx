@@ -11,11 +11,15 @@ import { useWatchlist } from "../../contexts/WatchlistContext";
 
 interface MovieCardProps {
   movie: Movie;
+  /** The search that found this movie, so its page can explain the match */
+  query?: string;
 }
 
-export function MovieCard({ movie }: MovieCardProps) {
+export function MovieCard({ movie, query }: MovieCardProps) {
   const { isInWatchlist, toggleWatchlist } = useWatchlist();
   const isSaved = isInWatchlist(movie.id);
+
+  const href = `/movie/${movie.id}${query ? `?q=${encodeURIComponent(query)}` : ""}`;
 
   const handleWatchlistToggle = (e: React.MouseEvent) => {
     e.preventDefault(); // Prevent navigating to the details page
@@ -24,7 +28,7 @@ export function MovieCard({ movie }: MovieCardProps) {
   };
 
   return (
-    <Link href={`/movie/${movie.id}`} className="group block transition duration-300 hover:-translate-y-1 hover:border-white/20 hover:bg-white/5">
+    <Link href={href} className="group block transition duration-300 hover:-translate-y-1 hover:border-white/20 hover:bg-white/5">
       <div className="overflow-hidden rounded-4xl border border-white/10 bg-surface/80 shadow-glow">
         <div className="space-y-4 p-5">
           <div className="flex items-start justify-between gap-4">
