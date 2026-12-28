@@ -110,6 +110,15 @@ KEYWORD_MATCH_TERMS: dict[str, list[str]] = {
 
 NORMALIZE_PATTERN = re.compile(r"[^a-z0-9 ]+")
 
+# Match from the start of a word, so "crime" still covers "crimes". Very short
+# phrases such as "AI" must be whole words, or they would match "air" and "aim".
+EXPANSION_PATTERNS = {
+    phrase: re.compile(
+        rf"\b{re.escape(phrase.lower())}" + (r"\b" if len(phrase) <= 3 else "")
+    )
+    for phrase in QUERY_EXPANSIONS
+}
+
 
 @dataclass(frozen=True)
 class MovieRecommendation:
@@ -136,31 +145,28 @@ class SemanticMovieSearch:
         self.store.load_index()
         self.content_recommender = ContentBasedRecommender()
         
-        # Load extra TMDB metadata for id and release_date enrichment
+        # Load extra TMDB metadata for release_date enrichment
         try:
             import pandas as pd
             tmdb_path = Path(self.store.metadata_path).resolve().parents[2] / "data" / "tmdb" / "tmdb_5000_movies.csv" / "tmdb_5000_movies.csv"
             if tmdb_path.exists():
                 logger.info("Loading extra TMDB metadata from %s", tmdb_path)
                 tmdb_df = pd.read_csv(tmdb_path)
-                self.tmdb_lookup = {}
-                for _, row in tmdb_df.iterrows():
-                    t = str(row.get("title", "")).strip().lower()
-                    if t:
-                        self.tmdb_lookup[t] = {
-                            "id": row.get("id"),
-                            "release_date": row.get("release_date")
-                        }
+                self.release_dates = {
+                    int(movie_id): str(release_date)
+                    for movie_id, release_date in zip(tmdb_df["id"], tmdb_df["release_date"])
+                    if not pd.isna(release_date)
+                }
                 # Clean up tmdb_df to free RAM
                 del tmdb_df
                 import gc
                 gc.collect()
             else:
                 logger.warning("Extra TMDB metadata not found at %s", tmdb_path)
-                self.tmdb_lookup = {}
+                self.release_dates = {}
         except Exception as e:
             logger.error("Failed to load extra TMDB metadata: %s", e)
-            self.tmdb_lookup = {}
+            self.release_dates = {}
 
     def search(self, query: str, top_n: int = 10) -> list[dict[str, object]]:
         if top_n <= 0:
@@ -225,10 +231,7 @@ class SemanticMovieSearch:
             )
 
             title = str(self.store.metadata.iloc[idx]["title"])
-            extra_info = self.tmdb_lookup.get(title.strip().lower(), {})
-            movie_id = extra_info.get("id")
-            release_date = extra_info.get("release_date")
-            import pandas as pd
+            movie_id = int(self.store.metadata.iloc[idx]["movieId"])
 
             matches.append(
                 MovieRecommendation(
@@ -241,8 +244,8 @@ class SemanticMovieSearch:
                     popularity_score=round(popularity_score, 4),
                     final_score=round(final_score, 4),
                     reasons=reasons,
-                    id=int(movie_id) if movie_id is not None and not pd.isna(movie_id) else None,
-                    release_date=str(release_date) if release_date is not None and not pd.isna(release_date) else None,
+                    id=movie_id,
+                    release_date=self.release_dates.get(movie_id),
                 )
             )
 
@@ -250,10 +253,10 @@ class SemanticMovieSearch:
         return [match.__dict__ for match in matches[:top_n]]
 
     def _expand_query(self, query: str) -> str:
-        normalized = query.lower()
+        normalized = NORMALIZE_PATTERN.sub(" ", query.lower())
         expanded_terms: list[str] = [query]
         for phrase, synonyms in QUERY_EXPANSIONS.items():
-            if phrase in normalized:
+            if EXPANSION_PATTERNS[phrase].search(normalized):
                 expanded_terms.extend(synonyms)
         return " ".join(expanded_terms)
 
@@ -284,7 +287,7 @@ class SemanticMovieSearch:
             keyword_tokens = {token.strip().lower() for token in keyword_cell.split("|") if token.strip()}
             score = 0.0
             for synonyms in KEYWORD_MATCH_TERMS.values():
-                if any(re.search(rf"\b{re.escape(term)}\b", normalized) for term in synonyms):
+                if any(re.search(rf"\b{re.escape(term.lower())}\b", normalized) for term in synonyms):
                     score += float(len(keyword_tokens.intersection({term.lower() for term in synonyms})))
             boosts.append(score)
         return self._normalize_scores(np.array(boosts, dtype=float))

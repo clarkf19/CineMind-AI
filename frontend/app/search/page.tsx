@@ -5,13 +5,14 @@ import { useSearchParams } from "next/navigation";
 import { useSearch } from "../../hooks/useSearch";
 import { SuggestionChip } from "../../components/search/SuggestionChip";
 import { SearchBar } from "../../components/search/SearchBar";
+import { SearchSkeleton } from "../../components/search/SearchSkeleton";
 import { SearchResults } from "../../components/search/SearchResults";
 import { FilterSortPanel, SortKey } from "../../components/search/FilterSortPanel";
 import { Container } from "../../components/layout/Container";
 import { SUGGESTIONS } from "../../lib/constants";
 
 export default function SearchPage() {
-  const { query, results, onSearch } = useSearch();
+  const { query, results, isLoading, error, onSearch } = useSearch();
   const params = useSearchParams();
 
   const [activeGenres, setActiveGenres] = useState<string[]>([]);
@@ -103,13 +104,29 @@ export default function SearchPage() {
             <h2 className="text-3xl font-semibold text-white">Results for “{query || "everything"}”</h2>
           </div>
           <span className="rounded-3xl bg-white/5 px-4 py-2 text-sm text-slate-200">
-            {sortedResults.length === results.length
+            {isLoading
+              ? "Searching…"
+              : sortedResults.length === results.length
               ? `${results.length} movies`
               : `${sortedResults.length} of ${results.length} movies`}
           </span>
         </div>
 
-        <SearchResults movies={sortedResults} />
+        {isLoading ? (
+          <SearchSkeleton />
+        ) : error ? (
+          <div role="alert" className="rounded-3xl border border-rose-500/30 bg-rose-500/10 p-8 text-center">
+            <p className="text-slate-200">{error}</p>
+            <button
+              onClick={() => onSearch(query)}
+              className="mt-4 rounded-2xl bg-accent px-5 py-3 text-sm font-semibold text-white transition hover:bg-accent2"
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <SearchResults movies={sortedResults} query={query} />
+        )}
       </section>
     </Container>
   );

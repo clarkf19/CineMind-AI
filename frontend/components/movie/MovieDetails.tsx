@@ -31,7 +31,8 @@ export function MovieDetails({ movie }: MovieDetailsProps) {
         </div>
       </div>
 
-      <ExplanationPanel movie={movie} />
+      {/* Only movies opened from a search have a match to explain */}
+      {movie.reasons.length > 0 && <ExplanationPanel movie={movie} />}
     </div>
   );
 }

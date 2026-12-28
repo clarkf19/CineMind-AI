@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { GradientText } from "../components/ui/GradientText";
 import { GlassCard } from "../components/ui/GlassCard";
 import { SearchBar } from "../components/search/SearchBar";
@@ -9,6 +10,12 @@ import { Container } from "../components/layout/Container";
 import { SUGGESTIONS } from "../lib/constants";
 
 export default function HomePage() {
+  const router = useRouter();
+
+  const handleSearch = (query: string) => {
+    if (query) router.push(`/search?query=${encodeURIComponent(query)}`);
+  };
+
   return (
     <div className="relative overflow-hidden">
       <div className="pointer-events-none absolute inset-0 bg-radialGlow opacity-80" />
@@ -23,7 +30,7 @@ export default function HomePage() {
               Search using ideas, emotions, themes and concepts. CineMind AI transforms natural language movie discovery into inspirational recommendations.
             </p>
             <GlassCard>
-              <SearchBar query="" onSearch={() => undefined} />
+              <SearchBar query="" onSearch={handleSearch} />
             </GlassCard>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {SUGGESTIONS.map((suggestion) => (
